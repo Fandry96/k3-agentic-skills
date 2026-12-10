@@ -1,6 +1,6 @@
 ---
 name: powershell-windows
-description: "PowerShell Windows patterns. Critical pitfalls, operator syntax, error handling."
+description: "Writes resilient Windows PowerShell (pwsh) scripts handling encoding, null unrolling, JSON depth, and $ErrorActionPreference."
 risk: unknown
 source: community
 date_added: "2026-02-27"

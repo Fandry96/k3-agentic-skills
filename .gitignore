@@ -1,0 +1,12 @@
+__pycache__/
+*.py[cod]
+*$py.class
+*.pkl
+*.gguf
+*.bin
+*.exe
+*.dll
+.env
+.env.*
+.DS_Store
+Thumbs.db

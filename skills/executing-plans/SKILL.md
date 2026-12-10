@@ -1,6 +1,6 @@
 ---
 name: executing-plans
-description: "Use when you have a written implementation plan to execute in a separate session with review checkpoints"
+description: "Executes written implementation plans in 3-task batches with mandatory verification outputs and review checkpoints."
 risk: unknown
 source: community
 date_added: "2026-02-27"

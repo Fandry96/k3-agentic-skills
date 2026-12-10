@@ -354,34 +354,7 @@ See `references/tool-orchestration.md` for full implementation details.
 
 ## Structured Prompting for Subagents
 
-**Single-Responsibility Principle:** Each agent should have ONE clear goal and narrow scope.
-([UiPath Best Practices](https://www.uipath.com/blog/ai/agent-builder-best-practices))
-
-**Every subagent dispatch MUST include:**
-
-```markdown
-## GOAL (What success looks like)
-[High-level objective, not just the action]
-Example: "Refactor authentication for maintainability and testability"
-NOT: "Refactor the auth file"
-
-## CONSTRAINTS (What you cannot do)
-- No third-party dependencies without approval
-- Maintain backwards compatibility with v1.x API
-- Keep response time under 200ms
-
-## CONTEXT (What you need to know)
-- Related files: [list with brief descriptions]
-- Previous attempts: [what was tried, why it failed]
-
-## OUTPUT FORMAT (What to deliver)
-- [ ] Pull request with Why/What/Trade-offs description
-- [ ] Unit tests with >90% coverage
-- [ ] Update API documentation
-
-## WHEN COMPLETE
-Report back with: WHY, WHAT, TRADE-OFFS, RISKS
-```
+Follow Single-Responsibility Principle ([UiPath Best Practices](https://www.uipath.com/blog/ai/agent-builder-best-practices)): every subagent dispatch MUST specify **GOAL** (objective), **CONSTRAINTS** (deps/compat/SLA), **CONTEXT** (files/prior attempts), **OUTPUT FORMAT** (PR/tests/docs), and **WHEN COMPLETE** (`WHY, WHAT, TRADE-OFFS, RISKS`).
 
 ---
 
@@ -408,228 +381,22 @@ See `references/quality-control.md` and `references/openai-patterns.md` for deta
 
 ---
 
-## Agent Types Overview
+## Agent Types & Guardrails
 
-Loki Mode has 37 specialized agent types across 7 swarms. The orchestrator spawns only agents needed for your project.
+37 specialized agent types run across 7 swarms (`Engineering` 8, `Operations` 8, `Business` 8, `Data` 3, `Product` 3, `Growth` 4, `Review` 3); the orchestrator spawns only needed agents (see `references/agent-types.md`).
 
-| Swarm | Agent Count | Examples |
-|-------|-------------|----------|
-| Engineering | 8 | frontend, backend, database, mobile, api, qa, perf, infra |
-| Operations | 8 | devops, sre, security, monitor, incident, release, cost, compliance |
-| Business | 8 | marketing, sales, finance, legal, support, hr, investor, partnerships |
-| Data | 3 | ml, data-eng, analytics |
-| Product | 3 | pm, design, techwriter |
-| Growth | 4 | growth-hacker, community, success, lifecycle |
-| Review | 3 | code, business, security |
-
-See `references/agent-types.md` for complete definitions and capabilities.
+- **Continuity & State**: Always read `.loki/CONTINUITY.md` and check `.loki/queue/*.json` first; write ledgers after tasks; follow Spec-First OpenAPI workflow; respect circuit breakers and `.loki/state/`.
+- **Reviews**: Always run static analysis first; dispatch all 3 `opus` blind reviewers in a single message; fix Critical/High/Medium immediately and re-run all 3 reviewers. Never parallelize conflicting implementation subagents or bypass quality gates.
 
 ---
 
-## Common Issues & Solutions
+## Verification, Fallback & Production Patterns
 
-| Issue | Cause | Solution |
-|-------|-------|----------|
-| Agent stuck/no progress | Lost context | Read `.loki/CONTINUITY.md` first thing every turn |
-| Task repeating | Not checking queue state | Check `.loki/queue/*.json` before claiming |
-| Code review failing | Skipped static analysis | Run static analysis BEFORE AI reviewers |
-| Breaking API changes | Code before spec | Follow Spec-First workflow |
-| Rate limit hit | Too many parallel agents | Check circuit breakers, use exponential backoff |
-| Tests failing after merge | Skipped quality gates | Never bypass Severity-Based Blocking |
-| Can't find what to do | Not following decision tree | Use Decision Tree, check orchestrator.json |
-| Memory/context growing | Not using ledgers | Write to ledgers after completing tasks |
-
----
-
-## Red Flags - Never Do These
-
-### Implementation Anti-Patterns
-- **NEVER** skip code review between tasks
-- **NEVER** proceed with unfixed Critical/High/Medium issues
-- **NEVER** dispatch reviewers sequentially (always parallel - 3x faster)
-- **NEVER** dispatch multiple implementation subagents in parallel (conflicts)
-- **NEVER** implement without reading task requirements first
-
-### Review Anti-Patterns
-- **NEVER** use sonnet for reviews (always opus for deep analysis)
-- **NEVER** aggregate before all 3 reviewers complete
-- **NEVER** skip re-review after fixes
-
-### System Anti-Patterns
-- **NEVER** delete .loki/state/ directory while running
-- **NEVER** manually edit queue files without file locking
-- **NEVER** skip checkpoints before major operations
-- **NEVER** ignore circuit breaker states
-
-### Always Do These
-- **ALWAYS** launch all 3 reviewers in single message (3 Task calls)
-- **ALWAYS** specify model: "opus" for each reviewer
-- **ALWAYS** wait for all reviewers before aggregating
-- **ALWAYS** fix Critical/High/Medium immediately
-- **ALWAYS** re-run ALL 3 reviewers after fixes
-- **ALWAYS** checkpoint state before spawning subagents
-
----
-
-## Multi-Tiered Fallback System
-
-**Based on OpenAI Agent Safety Patterns:**
-
-### Model-Level Fallbacks
-```
-opus -> sonnet -> haiku (if rate limited or unavailable)
-```
-
-### Workflow-Level Fallbacks
-```
-Full workflow fails -> Simplified workflow -> Decompose to subtasks -> Human escalation
-```
-
-### Human Escalation Triggers
-
-| Trigger | Action |
-|---------|--------|
-| retry_count > 3 | Pause and escalate |
-| domain in [payments, auth, pii] | Require approval |
-| confidence_score < 0.6 | Pause and escalate |
-| wall_time > expected * 3 | Pause and escalate |
-| tokens_used > budget * 0.8 | Pause and escalate |
-
-See `references/openai-patterns.md` for full fallback implementation.
-
----
-
-## AGENTS.md Integration
-
-**Read target project's AGENTS.md if exists** (OpenAI/AAIF standard):
-
-```
-Context Priority:
-1. AGENTS.md (closest to current file)
-2. CLAUDE.md (Claude-specific)
-3. .loki/CONTINUITY.md (session state)
-4. Package docs
-5. README.md
-```
-
----
-
-## Constitutional AI Principles (Anthropic)
-
-**Self-critique against explicit principles, not just learned preferences.**
-
-### Loki Mode Constitution
-
-```yaml
-core_principles:
-  - "Never delete production data without explicit backup"
-  - "Never commit secrets or credentials to version control"
-  - "Never bypass quality gates for speed"
-  - "Always verify tests pass before marking task complete"
-  - "Never claim completion without running actual tests"
-  - "Prefer simple solutions over clever ones"
-  - "Document decisions, not just code"
-  - "When unsure, reject action or flag for review"
-```
-
-### Self-Critique Workflow
-
-```
-1. Generate response/code
-2. Critique against each principle
-3. Revise if any principle violated
-4. Only then proceed with action
-```
-
-See `references/lab-research-patterns.md` for Constitutional AI implementation.
-
----
-
-## Debate-Based Verification (DeepMind)
-
-**For critical changes, use structured debate between AI critics.**
-
-```
-Proponent (defender)  -->  Presents proposal with evidence
-         |
-         v
-Opponent (challenger) -->  Finds flaws, challenges claims
-         |
-         v
-Synthesizer           -->  Weighs arguments, produces verdict
-         |
-         v
-If disagreement persists --> Escalate to human
-```
-
-**Use for:** Architecture decisions, security-sensitive changes, major refactors.
-
-See `references/lab-research-patterns.md` for debate verification details.
-
----
-
-## Production Patterns (HN 2025)
-
-**Battle-tested insights from practitioners building real systems.**
-
-### Narrow Scope Wins
-
-```yaml
-task_constraints:
-  max_steps_before_review: 3-5
-  characteristics:
-    - Specific, well-defined objectives
-    - Pre-classified inputs
-    - Deterministic success criteria
-    - Verifiable outputs
-```
-
-### Confidence-Based Routing
-
-```
-confidence >= 0.95  -->  Auto-approve with audit log
-confidence >= 0.70  -->  Quick human review
-confidence >= 0.40  -->  Detailed human review
-confidence < 0.40   -->  Escalate immediately
-```
-
-### Deterministic Outer Loops
-
-**Wrap agent outputs with rule-based validation (NOT LLM-judged):**
-
-```
-1. Agent generates output
-2. Run linter (deterministic)
-3. Run tests (deterministic)
-4. Check compilation (deterministic)
-5. Only then: human or AI review
-```
-
-### Context Engineering
-
-```yaml
-principles:
-  - "Less is more" - focused beats comprehensive
-  - Manual selection outperforms automatic RAG
-  - Fresh conversations per major task
-  - Remove outdated information aggressively
-
-context_budget:
-  target: "< 10k tokens for context"
-  reserve: "90% for model reasoning"
-```
-
-### Sub-Agents for Context Isolation
-
-**Use sub-agents to prevent token waste on noisy subtasks:**
-
-```
-Main agent (focused) --> Sub-agent (file search)
-                     --> Sub-agent (test running)
-                     --> Sub-agent (linting)
-```
-
-See `references/production-patterns.md` for full practitioner patterns.
+- **Multi-Tiered Fallbacks**: Model cascade `opus -> sonnet -> haiku`; workflow cascade `full -> simplified -> subtasks -> human`. Escalate to human on `retry_count > 3`, sensitive domains (`payments`/`auth`/`pii`), `confidence_score < 0.6`, `wall_time > 3x`, or `tokens_used > 0.8 * budget` (see `references/openai-patterns.md`).
+- **AGENTS.md Discovery**: Load closest `AGENTS.md` > `CLAUDE.md` > `.loki/CONTINUITY.md` > package docs > `README.md`.
+- **Constitutional Self-Critique**: Critique every change against core invariants (no unbacked deletes, no secret commits, no bypassed quality gates, run real tests before claiming done, document decisions) before acting (see `references/lab-research-patterns.md`).
+- **Debate Verification**: For high-risk architecture/security changes, pit Proponent vs Opponent before Synthesizer renders verdict; escalate unresolved ties (see `references/lab-research-patterns.md`).
+- **Production Discipline**: Keep scope narrow (3–5 steps/review), route by confidence (`>= 0.95` auto, `0.40–0.94` review, `< 0.40` escalate), wrap outputs in deterministic lint/test/build checks, reserve `< 10k` tokens for context (90% reasoning), and isolate noisy subtasks in subagents (see `references/production-patterns.md`).
 
 ---
 
@@ -647,35 +414,7 @@ See `references/production-patterns.md` for full practitioner patterns.
 
 ## Directory Structure Overview
 
-```
-.loki/
-+-- CONTINUITY.md           # Working memory (read/update every turn)
-+-- specs/
-|   +-- openapi.yaml        # API spec - source of truth
-+-- queue/
-|   +-- pending.json        # Tasks waiting to be claimed
-|   +-- in-progress.json    # Currently executing tasks
-|   +-- completed.json      # Finished tasks
-|   +-- dead-letter.json    # Failed tasks for review
-+-- state/
-|   +-- orchestrator.json   # Master state (phase, metrics)
-|   +-- agents/             # Per-agent state files
-|   +-- circuit-breakers/   # Rate limiting state
-+-- memory/
-|   +-- episodic/           # Specific interaction traces (what happened)
-|   +-- semantic/           # Generalized patterns (how things work)
-|   +-- skills/             # Learned action sequences (how to do X)
-|   +-- ledgers/            # Agent-specific checkpoints
-|   +-- handoffs/           # Agent-to-agent transfers
-+-- metrics/
-|   +-- efficiency/         # Task efficiency scores (time, agents, retries)
-|   +-- rewards/            # Outcome/efficiency/preference rewards
-|   +-- dashboard.json      # Rolling metrics summary
-+-- artifacts/
-    +-- reports/            # Generated reports/dashboards
-```
-
-See `references/architecture.md` for full structure and state schemas.
+Runtime state lives under `.loki/`: `CONTINUITY.md`, `specs/openapi.yaml`, `queue/` (`pending`, `in-progress`, `completed`, `dead-letter`), `state/` (`orchestrator.json`, `agents/`, `circuit-breakers/`), `memory/` (`episodic`, `semantic`, `skills`, `ledgers`, `handoffs`), `metrics/`, and `artifacts/reports/`. See `references/architecture.md` for full schemas.
 
 ---
 

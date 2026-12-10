@@ -60,7 +60,7 @@ Evaluate the plan against EVERY item below. For each category, output findings o
 
 ### ⚪ Competitive & Strategic
 
-- [ ] **Differentiation:** Does this exist on competing realtor sites? If so, what's our edge?
+- [ ] **Differentiation:** Does this exist on competing sites? If so, what's our edge?
 - [ ] **Defensibility:** Can this be copied in a weekend?
 - [ ] **Platform Risk:** Are we building on a third-party that could change terms?
 - [ ] **Scaling Assumptions:** Does this work at 10x current volume?

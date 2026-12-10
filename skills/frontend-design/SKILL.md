@@ -1,6 +1,6 @@
 ---
 name: frontend-design
-description: "Create distinctive, production-grade frontend interfaces with intentional aesthetics, high craft, and non-generic visual identity. Use when building or styling web UIs, components, pages, dashboard..."
+description: "Designs distinctive web interfaces with DFII scoring, bespoke typography, color tokens, and intentional motion."
 risk: unknown
 source: community
 date_added: "2026-02-27"

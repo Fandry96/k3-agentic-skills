@@ -1,47 +1,55 @@
 """
 k3-agentic-skills — MRL Skill Indexer
-EmbeddingGemma-300M Edition
+Dual-Backend EmbeddingGemma Edition (local HTTP server + CPU sentence-transformers fallback)
 
-Builds mrl_index.pkl from all SKILL.md files (and any knowledge/ subdirs)
-in this repo's skills/ directory.
-
-Zero API costs. Zero data leaves the machine. Sub-15ms/embedding.
-Model: google/embeddinggemma-300M (768-dim, MRL-native)
+Builds mrl_index.pkl from all SKILL.md, references/*.md, knowledge/*.md, and prompts/*.md
+files in this repo's skills/ directory.
 
 Usage:
-    pip install sentence-transformers numpy
     python mrl-indexer/mrl_index.py
+    python mrl-indexer/mrl_index.py --backend http --dim 768
+    python mrl-indexer/mrl_index.py --rebuild
 
-Output: mrl-indexer/mrl_index.pkl
-Search: python mrl-indexer/mrl_search.py "your query here"
+Environment:
+    K3_EMBED_URL   OpenAI-compatible /v1/embeddings endpoint
+                   (default: http://127.0.0.1:8082/v1/embeddings)
 """
-import os
+
+from __future__ import annotations
+
+import argparse
 import hashlib
+import os
 import pickle
-import time
 import re
-import numpy as np
+import sys
+import time
 from pathlib import Path
 
-# ============================================================
-# CONFIG — paths are relative to repo root, auto-detected
-# ============================================================
-REPO_ROOT   = Path(__file__).parent.parent.resolve()
-SKILLS_DIR  = REPO_ROOT / "skills"
-OUT_FILE    = Path(__file__).parent / "mrl_index.pkl"
+import numpy as np
 
-MODEL_NAME       = "google/embeddinggemma-300M"
-TARGET_DIMENSION = 768   # MRL-native; truncate to 256/128 for faster search
-BATCH_SIZE       = 64
-SAVE_INTERVAL    = 200
+_HERE = Path(__file__).resolve().parent
+if str(_HERE) not in sys.path:
+    sys.path.insert(0, str(_HERE))
 
+from embed_backend import (  # noqa: E402
+    DEFAULT_EMBED_URL,
+    DEFAULT_MODEL_NAME,
+    embed_texts,
+    resolve_backend,
+)
 
-# ============================================================
-# HELPERS
-# ============================================================
+REPO_ROOT = _HERE.parent
+SKILLS_DIR = REPO_ROOT / "skills"
+OUT_FILE = _HERE / "mrl_index.pkl"
+
+TARGET_DIMENSION = 768
+BATCH_SIZE = 32
+SAVE_INTERVAL = 200
+
 
 def sanitize(text: str) -> str:
-    text = re.sub(r"!\[.*?\]\(.*?\)", "", text)   # strip image tags
+    text = re.sub(r"!\[.*?\]\(.*?\)", "", text)
     text = re.sub(r"\s+", " ", text).strip()
     return text
 
@@ -51,8 +59,7 @@ def md5(text: str) -> str:
 
 
 def smart_chunk(text: str, limit: int = 2000):
-    """Split text into chunks under `limit` chars (~500 tokens).
-    EmbeddingGemma supports up to 8192 tokens — generous limit is fine."""
+    """Split text into chunks under `limit` chars (~500 tokens)."""
     if len(text) <= limit:
         return [(text, "::main")]
     chunks, current, current_len, idx = [], [], 0, 0
@@ -69,182 +76,234 @@ def smart_chunk(text: str, limit: int = 2000):
     return chunks
 
 
-def collect_skill_docs() -> list[dict]:
-    """Collect SKILL.md files + any knowledge/ markdown files within each skill dir."""
-    docs = []
-    skill_count = 0
-    knowledge_count = 0
+def _collect_subdir_docs(
+    skill_dir: Path, subdir_name: str, doc_type: str, docs: list[dict]
+) -> int:
+    sub = skill_dir / subdir_name
+    if not sub.exists():
+        return 0
+    count = 0
+    for md_file in sorted(sub.glob("*.md")):
+        try:
+            text = md_file.read_text(encoding="utf-8", errors="ignore")
+            docs.append(
+                {
+                    "id": f"skill:{skill_dir.name}/{subdir_name}/{md_file.name}",
+                    "title": f"{skill_dir.name} {md_file.stem}",
+                    "text": f"Skill {subdir_name[:-1].title()} [{skill_dir.name}]: {md_file.name}\n\n{text}",
+                    "type": doc_type,
+                }
+            )
+            count += 1
+        except Exception as exc:
+            print(f"  [WARN] {subdir_name} read error {md_file}: {exc}")
+    return count
 
-    for skill_dir in sorted(SKILLS_DIR.iterdir()):
+
+def collect_skill_docs(skills_dir: Path = SKILLS_DIR) -> list[dict]:
+    """Collect SKILL.md and supporting markdown files inside each skill dir."""
+    docs: list[dict] = []
+    counts = {"skill": 0, "knowledge": 0, "prompts": 0, "references": 0}
+
+    for skill_dir in sorted(skills_dir.iterdir()):
         if not skill_dir.is_dir():
             continue
 
-        # Primary SKILL.md
         skill_md = skill_dir / "SKILL.md"
         if skill_md.exists():
             try:
                 text = skill_md.read_text(encoding="utf-8", errors="ignore")
-                docs.append({
-                    "id":   f"skill:{skill_dir.name}",
-                    "text": f"Skill: {skill_dir.name}\n\n{text}",
-                    "type": "skill"
-                })
-                skill_count += 1
-            except Exception as e:
-                print(f"  [WARN] SKILL.md read error for {skill_dir.name}: {e}")
+                docs.append(
+                    {
+                        "id": f"skill:{skill_dir.name}",
+                        "title": skill_dir.name,
+                        "text": f"Skill: {skill_dir.name}\n\n{text}",
+                        "type": "skill",
+                    }
+                )
+                counts["skill"] += 1
+            except Exception as exc:
+                print(f"  [WARN] SKILL.md read error for {skill_dir.name}: {exc}")
 
-        # knowledge/ subdirectory (e.g. hestiacp-devops/knowledge/*.md)
-        knowledge_dir = skill_dir / "knowledge"
-        if knowledge_dir.exists():
-            for kf in sorted(knowledge_dir.glob("*.md")):
-                try:
-                    text = kf.read_text(encoding="utf-8", errors="ignore")
-                    docs.append({
-                        "id":   f"skill:{skill_dir.name}/knowledge/{kf.name}",
-                        "text": f"Skill Knowledge [{skill_dir.name}]: {kf.name}\n\n{text}",
-                        "type": "skill-knowledge"
-                    })
-                    knowledge_count += 1
-                except Exception as e:
-                    print(f"  [WARN] knowledge read error {kf}: {e}")
+        counts["knowledge"] += _collect_subdir_docs(
+            skill_dir, "knowledge", "skill-knowledge", docs
+        )
+        counts["prompts"] += _collect_subdir_docs(
+            skill_dir, "prompts", "skill-prompt", docs
+        )
+        counts["references"] += _collect_subdir_docs(
+            skill_dir, "references", "skill-reference", docs
+        )
 
-        # prompts/ subdirectory (e.g. hestiacp-devops/prompts/*.md)
-        prompts_dir = skill_dir / "prompts"
-        if prompts_dir.exists():
-            for pf in sorted(prompts_dir.glob("*.md")):
-                try:
-                    text = pf.read_text(encoding="utf-8", errors="ignore")
-                    docs.append({
-                        "id":   f"skill:{skill_dir.name}/prompts/{pf.name}",
-                        "text": f"Skill Prompt [{skill_dir.name}]: {pf.name}\n\n{text}",
-                        "type": "skill-prompt"
-                    })
-                    knowledge_count += 1
-                except Exception as e:
-                    print(f"  [WARN] prompts read error {pf}: {e}")
-
-    print(f"[SOURCES] {skill_count} SKILL.md files")
-    if knowledge_count:
-        print(f"[SOURCES] {knowledge_count} knowledge/prompt files")
+    print(f"[SOURCES] {counts['skill']} SKILL.md files")
+    for key in ("references", "knowledge", "prompts"):
+        if counts[key]:
+            print(f"[SOURCES] {counts[key]} {key} markdown files")
     return docs
 
 
-# ============================================================
-# MAIN
-# ============================================================
-def main():
+def _save(index: dict, out_file: Path = OUT_FILE) -> None:
+    tmp = str(out_file) + ".tmp"
+    with open(tmp, "wb") as handle:
+        pickle.dump(index, handle, protocol=pickle.HIGHEST_PROTOCOL)
+    os.replace(tmp, out_file)
+    print(f"  [SAVED]  {len(index)} entries -> {out_file.name}")
+
+
+def _print_summary(index: dict, out_file: Path = OUT_FILE) -> None:
+    types: dict[str, int] = {}
+    for key in index:
+        if key.startswith("skill:") and "/references/" in key:
+            kind = "skill-reference"
+        elif key.startswith("skill:") and "/knowledge/" in key:
+            kind = "skill-knowledge"
+        elif key.startswith("skill:") and "/prompts/" in key:
+            kind = "skill-prompt"
+        elif key.startswith("skill:"):
+            kind = "skill"
+        else:
+            kind = "other"
+        types[kind] = types.get(kind, 0) + 1
+    print(f"\n  Total entries: {len(index)}")
+    for kind, count in sorted(types.items()):
+        print(f"    {kind}: {count} chunks")
+    print(f"\n  Index path: {out_file}")
+    print('  Search:     python mrl-indexer/mrl_search.py "your query"')
+
+
+def main() -> None:
+    parser = argparse.ArgumentParser(description="k3-agentic-skills MRL Skill Indexer")
+    parser.add_argument(
+        "--backend",
+        choices=["auto", "http", "local"],
+        default="auto",
+        help="Embedding backend: auto (HTTP if healthy, else sentence-transformers), http, local",
+    )
+    parser.add_argument(
+        "--dim",
+        type=int,
+        default=TARGET_DIMENSION,
+        choices=[768, 512, 256, 128],
+        help="MRL vector dimension (default: 768)",
+    )
+    parser.add_argument(
+        "--embed-url",
+        default=DEFAULT_EMBED_URL,
+        help="OpenAI-compatible embeddings endpoint URL",
+    )
+    parser.add_argument(
+        "--rebuild",
+        action="store_true",
+        help="Ignore cached index and rebuild from scratch",
+    )
+    args = parser.parse_args()
+
+    active_backend = resolve_backend(backend=args.backend, embed_url=args.embed_url)
     print("=" * 60)
     print("k3-agentic-skills — MRL Skill Indexer")
-    print("EmbeddingGemma-300M Edition")
     print("=" * 60)
-    print(f"[CONFIG] Repo:      {REPO_ROOT}")
     print(f"[CONFIG] Skills:    {SKILLS_DIR}")
     print(f"[CONFIG] Output:    {OUT_FILE}")
-    print(f"[CONFIG] Model:     {MODEL_NAME}")
-    print(f"[CONFIG] Dimension: {TARGET_DIMENSION} (MRL-native)")
-    print()
-
-    # Force PyTorch backend — prevents Keras 3 conflict in mixed TF/torch envs
-    import os
-    os.environ.setdefault("USE_TF", "0")
-    os.environ.setdefault("TRANSFORMERS_NO_TF", "1")
-
-    # Load model
-    print("[LOADING] EmbeddingGemma-300M via sentence-transformers...")
-    print("          First run downloads ~200MB. Subsequent runs are instant.")
-    t0 = time.time()
-    try:
-        from sentence_transformers import SentenceTransformer
-        model = SentenceTransformer(MODEL_NAME)
-        print(f"[MODEL OK] Loaded in {time.time()-t0:.1f}s (<200MB RAM)")
-    except ImportError:
-        print("[FATAL] sentence-transformers not installed.")
-        print("        Run: pip install sentence-transformers numpy")
-        return
-    except Exception as e:
-        print(f"[FATAL] Model load failed: {e}")
-        return
-
-    # Connectivity test
-    test_vec = model.encode(
-        "connectivity test",
-        prompt_name="Retrieval-document",
-        truncate_dim=TARGET_DIMENSION,
-        normalize_embeddings=True
+    print(
+        f"[CONFIG] Backend:   {active_backend}"
+        + (f" ({args.embed_url})" if active_backend == "http" else f" ({DEFAULT_MODEL_NAME})")
     )
-    print(f"[TEST OK] Shape: {test_vec.shape}, norm: {np.linalg.norm(test_vec):.4f}")
+    print(f"[CONFIG] Dimension: {args.dim} (MRL-native)\n")
 
-    # Load existing index (incremental rebuild — only re-embeds changed files)
-    if OUT_FILE.exists():
-        with open(OUT_FILE, "rb") as f:
-            index = pickle.load(f)
+    t0 = time.time()
+    test_vec = embed_texts(
+        ["connectivity test"],
+        mode="document",
+        backend=active_backend,
+        dim=args.dim,
+        embed_url=args.embed_url,
+        titles=["connectivity"],
+    )[0]
+    print(
+        f"[TEST OK] Shape: {test_vec.shape}, norm: {np.linalg.norm(test_vec):.4f} "
+        f"({time.time() - t0:.2f}s)"
+    )
+
+    if OUT_FILE.exists() and not args.rebuild:
+        with open(OUT_FILE, "rb") as handle:
+            index = pickle.load(handle)
         print(f"[LOADED]  Existing index: {len(index)} entries")
     else:
         index = {}
-        print("[FRESH]   No existing index — building from scratch")
+        print("[FRESH]   Building index from scratch")
 
-    # Collect documents
-    print()
     documents = collect_skill_docs()
-    print(f"[TOTAL]   {len(documents)} source files to process")
-    print()
+    print(f"[TOTAL]   {len(documents)} source files to process\n")
 
-    # Chunk and diff against existing index
-    pending_paths, pending_texts, pending_hashes = [], [], []
+    pending_paths, pending_texts, pending_titles, pending_hashes = [], [], [], []
+    active_keys = set()
     for doc in documents:
         for chunk_text, suffix in smart_chunk(doc["text"]):
             clean = sanitize(chunk_text)
             if not clean or len(clean) < 20:
                 continue
             full_path = f"{doc['id']}{suffix}"
-            new_hash  = md5(clean)
+            active_keys.add(full_path)
+            new_hash = md5(clean)
             if full_path in index and index[full_path].get("hash") == new_hash:
                 continue
             pending_paths.append(full_path)
             pending_texts.append(clean)
+            pending_titles.append(doc["title"])
             pending_hashes.append(new_hash)
 
-    print(f"[CHUNKS]  {len(pending_texts)} need embedding ({len(index)} cached)")
+    stale_keys = [k for k in index if k not in active_keys]
+    for k in stale_keys:
+        del index[k]
+    if stale_keys:
+        print(f"[PRUNED]  Removed {len(stale_keys)} deleted/stale chunks")
 
+    print(f"[CHUNKS]  {len(pending_texts)} need embedding ({len(index)} cached)")
     if not pending_texts:
+        if stale_keys or args.rebuild:
+            _save(index)
         print("[DONE]    Index is up to date!")
         _print_summary(index)
         return
 
-    # Batch embed
     print(f"[EMBED]   Processing in batches of {BATCH_SIZE}...")
     start_time = time.time()
     total, unsaved = 0, 0
+    n_batches = (len(pending_texts) + BATCH_SIZE - 1) // BATCH_SIZE
 
     for bi in range(0, len(pending_texts), BATCH_SIZE):
-        batch_texts  = pending_texts[bi:bi + BATCH_SIZE]
-        batch_paths  = pending_paths[bi:bi + BATCH_SIZE]
-        batch_hashes = pending_hashes[bi:bi + BATCH_SIZE]
-        batch_num    = bi // BATCH_SIZE + 1
-        n_batches    = (len(pending_texts) + BATCH_SIZE - 1) // BATCH_SIZE
+        batch_texts = pending_texts[bi : bi + BATCH_SIZE]
+        batch_titles = pending_titles[bi : bi + BATCH_SIZE]
+        batch_paths = pending_paths[bi : bi + BATCH_SIZE]
+        batch_hashes = pending_hashes[bi : bi + BATCH_SIZE]
+        batch_num = bi // BATCH_SIZE + 1
 
-        vectors = model.encode(
+        vectors = embed_texts(
             batch_texts,
-            prompt_name="Retrieval-document",
-            truncate_dim=TARGET_DIMENSION,
-            normalize_embeddings=True,
-            show_progress_bar=False
+            mode="document",
+            backend=active_backend,
+            dim=args.dim,
+            embed_url=args.embed_url,
+            titles=batch_titles,
         )
 
         for path, h, vec, text in zip(batch_paths, batch_hashes, vectors, batch_texts):
             index[path] = {
-                "vector":  vec.astype(np.float32),
-                "hash":    h,
-                "snippet": text[:200]
+                "vector": vec.astype(np.float32),
+                "hash": h,
+                "snippet": text[:400],
+                "text": text[:2000],
             }
-            total   += 1
+            total += 1
             unsaved += 1
 
-        elapsed   = time.time() - start_time
-        rate      = total / elapsed if elapsed > 0 else 0
-        remaining = (len(pending_texts) - bi - len(batch_texts)) / rate if rate > 0 else 0
-        print(f"  [{batch_num}/{n_batches}] +{len(batch_texts)} "
-              f"({total} done, {rate:.1f}/s, ~{remaining:.0f}s left)")
+        elapsed = time.time() - start_time
+        rate = total / elapsed if elapsed > 0 else 0.0
+        remaining = (len(pending_texts) - bi - len(batch_texts)) / rate if rate > 0 else 0.0
+        print(
+            f"  [{batch_num}/{n_batches}] +{len(batch_texts)} "
+            f"({total} done, {rate:.1f}/s, ~{remaining:.0f}s left)"
+        )
 
         if unsaved >= SAVE_INTERVAL:
             _save(index)
@@ -252,37 +311,8 @@ def main():
 
     _save(index)
     elapsed = time.time() - start_time
-    print(f"\n[COMPLETE] {total} new entries in {elapsed:.1f}s ({total/elapsed:.1f}/s)")
+    print(f"\n[COMPLETE] {total} new entries in {elapsed:.1f}s ({total / elapsed:.1f}/s)")
     _print_summary(index)
-
-
-def _save(index: dict):
-    tmp = str(OUT_FILE) + ".tmp"
-    with open(tmp, "wb") as f:
-        pickle.dump(index, f, protocol=pickle.HIGHEST_PROTOCOL)
-    if OUT_FILE.exists():
-        os.remove(OUT_FILE)
-    os.rename(tmp, str(OUT_FILE))
-    print(f"  [SAVED]  {len(index)} entries -> {OUT_FILE.name}")
-
-
-def _print_summary(index: dict):
-    types: dict[str, int] = {}
-    for k in index:
-        if k.startswith("skill:") and "/knowledge/" in k:
-            t = "skill-knowledge"
-        elif k.startswith("skill:") and "/prompts/" in k:
-            t = "skill-prompt"
-        elif k.startswith("skill:"):
-            t = "skill"
-        else:
-            t = "other"
-        types[t] = types.get(t, 0) + 1
-    print(f"\n  Total entries: {len(index)}")
-    for t, c in sorted(types.items()):
-        print(f"    {t}: {c} chunks")
-    print(f"\n  Index path: {OUT_FILE}")
-    print(f"  Search:     python mrl-indexer/mrl_search.py \"your query\"")
 
 
 if __name__ == "__main__":

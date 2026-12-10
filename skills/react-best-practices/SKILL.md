@@ -1,6 +1,6 @@
 ---
 name: react-best-practices
-description: "React and Next.js performance optimization guidelines from Vercel Engineering. This skill should be used when writing, reviewing, or refactoring React/Next.js code to ensure optimal performance pat..."
+description: "Optimizes React 19 and Next.js apps with Vercel perf rules, eliminating async waterfalls, bundle bloat, and extra re-renders."
 risk: unknown
 source: community
 date_added: "2026-02-27"
@@ -122,6 +122,35 @@ Each rule file contains:
 ## Full Compiled Document
 
 For the complete guide with all rules expanded: `AGENTS.md`
+
+---
+
+## Component Architecture & React 19 Patterns
+
+### 1. Component Design & State Placement
+
+| Component Type | Use | State Scope | Recommended Solution |
+|---|---|---|---|
+| **Server** | Data fetching, static layout | None | Server fetch / async RSC |
+| **Client** | Interactivity, browser APIs | Single component / Parent-child | `useState`, `useReducer`, lift state up |
+| **Presentational** | Pure UI display | Props only | Stateless props |
+| **Container / Subtree** | Feature logic & shared state | Subtree / App-wide | Context, React Query/SWR (server), Zustand/RTK (global) |
+
+### 2. React 19 & Custom Hook Patterns
+
+| Hook / Pattern | Purpose / When to Extract |
+|---|---|
+| **`useActionState`** | Manage form submission state, pending status, and server action results |
+| **`useOptimistic`** | Render immediate optimistic UI updates during async mutations |
+| **`use`** | Read promises or context resources conditionally during render |
+| **Custom Hooks (`use*`)** | Extract repeated stateful logic (`useLocalStorage`, `useDebounce`, `useForm`); keep hooks at top level and clean up effects on unmount |
+
+### 3. Composition, Error Boundaries & TypeScript Props
+
+- **Composition**: Use compound components (parent context + slot children) for Tabs/Modals/Dropdowns; prefer custom hooks for reusable logic and render props for render flexibility.
+- **Error Boundaries**: Place root boundary app-wide, feature boundaries at route segments, and granular boundaries around risky components with fallback UI and retry recovery.
+- **TypeScript Props**: Use `interface` for component props, `type` for unions, generics for reusable components, `ReactNode` for children, `MouseEventHandler` for events, and `RefObject<Element>` for refs.
+- **Anti-Patterns**: Avoid deep prop drilling (use Context/composition), giant monolithic components, `useEffect` for data fetching, and array index keys (use stable IDs).
 
 ## When to Use
 This skill is applicable to execute the workflow or actions described in the overview.

@@ -1,6 +1,6 @@
 ---
 name: systematic-debugging
-description: "Use when encountering any bug, test failure, or unexpected behavior, before proposing fixes"
+description: "Enforces 4-phase root-cause debugging with mandatory red-loop reproduction before proposing fixes for crashes or test failures."
 risk: unknown
 source: community
 date_added: "2026-02-27"
@@ -297,3 +297,55 @@ From debugging sessions:
 - Random fixes approach: 2-3 hours of thrashing
 - First-time fix rate: 95% vs 40%
 - New bugs introduced: Near zero vs common
+
+---
+
+## Phase 1 Red-Loop Gate & Diagnostic Loop Protocol
+
+### The Hard Prohibition
+
+```
+NO CODE READING BEFORE A RED-CAPABLE COMMAND EXISTS
+```
+
+If you catch yourself reading source code or forming hypotheses before an automated feedback loop is running, **STOP IMMEDIATELY**. Jumping straight to theories is the exact failure mode systematic debugging exists to eliminate. Staring at code without a feedback loop leads to hallucinated causes and symptom patching.
+
+---
+
+### 10 Loop Construction Methods (Priority Order)
+
+Construct a tight, automated feedback loop using the first applicable method:
+
+1. **Failing Unit / Integration Test**: Write a minimal test asserting the expected behavior at the nearest public seam.
+2. **Curl / HTTP Request**: A scripted endpoint request against a running local server verifying status and payload.
+3. **CLI Invocation with Snapshot**: Run the CLI command with fixture input and diff stdout/stderr against expected output.
+4. **Headless Browser Script**: Playwright/Puppeteer script driving UI and asserting on DOM elements or console errors.
+5. **Replay Captured Trace**: Save a real network payload, event log, or DB state to disk; replay through the function in isolation.
+6. **Throwaway Minimal Harness**: Script initializing only the failing subsystem with mocked dependencies, executing one call.
+7. **Property / Fuzz Loop**: Loop 1,000 randomized inputs through the function to expose boundary failure modes.
+8. **Bisection Harness**: Automate `git bisect run <script>` between known good and bad commits.
+9. **Differential Loop**: Run identical input through old vs. new version (or two configurations) and diff outputs.
+10. **HITL Structured Script**: (Last resort) If human interaction is mandatory, drive it with a structured shell script that logs inputs and outputs.
+
+---
+
+### Loop Tightening Criteria
+
+Before moving past Phase 1, tighten the loop against the four tenets:
+- **Red-Capable**: Drives the actual bug path and fails on the user's specific symptom (not an unrelated crash).
+- **Fast**: Runs in seconds, not minutes.
+- **Deterministic**: Returns the identical verdict on every execution.
+- **Agent-Runnable**: Completely unattended; runs without human prompting.
+
+### Non-Deterministic Bug Escalation
+For intermittent or timing-dependent bugs, do not guess. **Escalate reproduction frequency**: loop the test 100 times, run concurrent threads, add artificial stress, or inject micro-delays until the failure rate is high enough to debug against.
+
+---
+
+### Instrumentation Tagging Discipline (`[DEBUG-uuid]`)
+
+When adding print statements or logging to diagnose issues:
+- **Prefix every temporary log** with a unique tag: `[DEBUG-<uuid>]` (e.g., `[DEBUG-8f2a]`).
+- **Target boundaries**: Log data crossing component seams; never flood logs indiscriminately.
+- **Single-command cleanup**: Before completing the task, run `grep "[DEBUG-"` to ensure 100% of temporary instrumentation is removed. Untagged logs survive; tagged logs die.
+

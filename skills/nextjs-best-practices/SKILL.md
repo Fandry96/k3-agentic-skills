@@ -1,6 +1,6 @@
 ---
 name: nextjs-best-practices
-description: "Next.js App Router principles. Server Components, data fetching, routing patterns."
+description: "Architects Next.js 14-16 App Router Server/Client Components, Server Actions, parallel/intercepting routes, and ISR caching."
 risk: unknown
 source: community
 date_added: "2026-02-27"
@@ -31,10 +31,13 @@ Does it need...?
 
 ### By Default
 
-| Type | Use |
-|------|-----|
-| **Server** | Data fetching, layout, static content |
-| **Client** | Forms, buttons, interactive UI |
+| Type | Where | Use |
+|------|-------|-----|
+| **Server** | Server only | Data fetching, layout, static content, heavy computation, secrets |
+| **Client** | Browser | Forms, buttons, interactive UI, hooks, browser APIs |
+| **Static** | Build time | Content that rarely changes |
+| **Dynamic** | Request time | Personalized or real-time data |
+| **Streaming** | Progressive | Large pages, slow data sources via Suspense |
 
 ---
 
@@ -65,10 +68,14 @@ Does it need...?
 | File | Purpose |
 |------|---------|
 | `page.tsx` | Route UI |
-| `layout.tsx` | Shared layout |
-| `loading.tsx` | Loading state |
+| `layout.tsx` | Shared layout wrapper |
+| `template.tsx` | Re-mounted layout per navigation |
+| `loading.tsx` | Loading state (Suspense boundary) |
 | `error.tsx` | Error boundary |
 | `not-found.tsx` | 404 page |
+| `route.ts` | API endpoint handler |
+| `default.tsx` | Parallel route fallback |
+| `opengraph-image.tsx` | Dynamic OG image generation |
 
 ### Route Organization
 
@@ -203,6 +210,10 @@ app/
 ---
 
 > **Remember:** Server Components are the default for a reason. Start there, add client only when needed.
+
+## Resources
+
+- See [`resources/implementation-playbook.md`](resources/implementation-playbook.md) for complete Next.js 14+/15/16 App Router code patterns (Server Components with async `searchParams`/`params`, Client Components with `useTransition`, Server Actions, Parallel Routes `@slot`, Intercepting Routes `(.)`, Streaming with `<Suspense>`, Route Handlers, `generateMetadata`/`generateStaticParams`, and tag-based cache invalidation).
 
 ## When to Use
 This skill is applicable to execute the workflow or actions described in the overview.

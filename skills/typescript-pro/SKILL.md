@@ -1,6 +1,6 @@
 ---
 name: typescript-pro
-description: Master TypeScript with advanced types, generics, and strict type safety. Handles complex type systems, decorators, and enterprise-grade patterns.
+description: "Designs strict TypeScript 5.x type contracts with conditional/infer, mapped/template types, variance, and branded primitives."
 risk: unknown
 source: community
 date_added: '2026-02-27'

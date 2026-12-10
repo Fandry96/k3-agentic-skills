@@ -1,5 +1,5 @@
 ---
-name: firebase-data-connect-specialist
+name: firebase-data-connect
 description: Specialized agent for architecting Firebase Data Connect layers. Use for "generating GraphQL schemas," "optimizing PostgreSQL/AlloyDB queries," and "configuring IAM-backed database connectors."
 ---
 

@@ -1,6 +1,6 @@
 ---
 name: skill-router
-description: "Use when the user is unsure which skill to use or where to start. Interviews the user with targeted questions and recommends the best skill(s) from the installed library for their goal."
+description: "Funnels ambiguous requests with up to 3 questions to recommend 1 primary + up to 2 secondary @skill invocations from CATALOG.md."
 risk: safe
 source: self
 ---
@@ -71,21 +71,29 @@ collaboratively (you stay in the loop)?**
 
 ---
 
-### Step 3 — Recommend skills
+### Step 3 — Recommend skills (Two-Tier Discovery)
+
+Before recommending from memory, check `CATALOG.md` or call `mrl_search_skills` / `mrl-indexer` so you match across **both**:
+1. **Active Skills (`.agent/skills/<name>/SKILL.md`)** — pre-loaded in context; invoke directly with `@skill-name`.
+2. **On-Demand Library (`skills/<name>/SKILL.md` or `_archived/<name>/SKILL.md`)** — indexed locally to preserve prompt/MCP budget; load directly with `read_file` when needed.
 
 Based on their answers, recommend **1 primary skill** and up to **2 secondary
 skills**. Structure your recommendation exactly like this:
 
-**✅ Primary Skill: `@skill-name`**
+**✅ Primary Skill: `@skill-name`** *(or `read_file .agent/skills/_archived/<name>/SKILL.md` for library skills)*
 *Why:* [1–2 sentences explaining why this is the best fit for what they described]
 *Invoke it like this:*
 ```
 @skill-name [paste their goal here]
 ```
+*(Or for On-Demand Library skills:)*
+```
+Read .agent/skills/_archived/<name>/SKILL.md and apply it to: [paste their goal here]
+```
 
 **🔁 Also consider:**
-- `@skill-name-2` — [one sentence on when to layer this in]
-- `@skill-name-3` — [one sentence on when to layer this in]
+- `@skill-name-2` (or `_archived/<name-2>`) — [one sentence on when to layer this in]
+- `@skill-name-3` (or `_archived/<name-3>`) — [one sentence on when to layer this in]
 
 ---
 
@@ -130,124 +138,75 @@ Agent: ✅ Primary Skill: @brainstorming
 
        🔁 Also consider:
        - @plan-writing — once brainstorming produces a spec, break it into tasks
-       - @senior-fullstack — when you are ready to start building
+       - @nextjs-best-practices — App Router architecture once implementation starts
 
        Want me to write the full prompt for you?
 ```
 
 ---
 
-## Skill Routing Reference
+## Skill Routing Reference (Verified Against CATALOG.md)
 
-### Building a full product or app from scratch
-- Primary: `@app-builder`
-- If they want to plan first: `@brainstorming` → `@plan-writing` → `@app-builder`
-- If they want it fully autonomous: `@loki-mode`
+### Planning, strategy, and scoping
+- Idea shaping: `@brainstorming`
+- Implementation plan: `@plan-writing` → `@executing-plans` (or `_archived/subagent-driven-development`)
+- Design stress-testing: `/grill-me` (`@grilling`)
+- Multi-session DAG planning: `@wayfinder`
+- Asynchronous stakeholder questions: `@to-questionnaire`
+- Pre-execution risk check: `_archived/blind-spot-advisor`
 
-### Building a specific frontend feature / UI
-- Primary: `@senior-fullstack` or `@frontend-design`
-- Stack-specific: `@react-patterns`, `@nextjs-best-practices`, `@tailwind-patterns`
-- If they want a full design system: `@ui-ux-pro-max` + `@core-components`
+### Frontend / UI / Visuals
+- Design direction: `@frontend-design`
+- React / Next.js: `@nextjs-best-practices`, `@react-best-practices`, `_archived/react-state-management`, `_archived/tailwind-design-system`
+- UI de-slopping & prototyping: `_archived/avoid-ai-design`, `_archived/prototype`
+- Browser & E2E testing: `_archived/browser-automation-pro`, `_archived/webapp-testing`
+- Image generation & editing: `@nano-banana-3`
+- Diagrams & docs: `_archived/mermaid-expert`, `_archived/documentation-templates`
 
-### Building a backend API or service
-- Primary: `@backend-dev-guidelines`
-- Stack-specific: `@nodejs-best-practices`, `@python-patterns`, `@nestjs-expert`
-- API design: `@api-patterns`
-- Database: `@database-design` + `@prisma-expert`
+### Backend, database, and cloud
+- Python APIs & async: `@fastapi-pro`, `_archived/async-python-patterns`
+- Databases & migrations: `@postgresql`, `_archived/database-migrations-sql-migrations`, `_archived/prisma-expert`, `_archived/sql-optimization-patterns`
+- Hosting & Cloud: `@firebase`, `@gcp-cloud-run`
+- Payments: `_archived/stripe-integration`
+- TypeScript: `@typescript-pro`
 
-### Debugging something broken
-- Primary: `@systematic-debugging`
-- If tests are failing: `@test-fixing`
-- If it's a code quality issue: `@clean-code`
+### Debugging, review, security, and git
+- Root-cause debugging: `@systematic-debugging`
+- Diff bug & OWASP audit: `@find-bugs`
+- 2-axis PR quality review: `@code-reviewer`
+- Clean diff & verify: `@deslop` → `@verification-before-completion`
+- Module seams & repo churn: `@codebase-design`, `@improve-codebase-architecture`
+- Git workflow: `@git-pushing`, `@create-pr`, `@triage`
+- Legacy rationale: `_archived/why`
 
-### Writing tests / TDD
-- Primary: `@tdd`
-- For Playwright/browser tests: `@playwright-skill`
-- For Jest patterns: `@testing-patterns`
+### AI / LLM / RAG / Antigravity
+- Antigravity CLI, hooks & plugins: `@antigravity-cli`, `@writing-for-agents`, `@writing-skills`
+- Gemini 4 / 3.8 Flash SDK: `@gemini-api-integration`
+- Google ADK Python: `@adk-python`
+- Multi-agent topologies & parallel dispatch: `@multi-agent-patterns`, `@dispatching-parallel-agents`, `_archived/autonomous-agent-patterns`
+- MCP servers: `@mcp-builder`
+- Embeddings & RAG (`_archived/`): `_archived/gemini-embedding-2`, `_archived/hybrid-search-implementation`, `_archived/vector-database-engineer`, `_archived/vector-index-tuning`, `_archived/agent-memory-systems`
+- Workspace lookup & web research: `@consult-indexes`, `@deep-research`, `_archived/search-specialist`
 
-### Integrating a third-party service
-- Payments: `@stripe-integration`
-- Auth: `@clerk-auth` or `@nextjs-supabase-auth`
-- Database: `@neon-postgres` or `@firebase`
-- Messaging: `@twilio-communications`
-- Bots: `@slack-bot-builder`, `@discord-bot-architect`, `@telegram-bot-builder`
-- File storage: `@file-uploads`
-- Analytics: `@analytics-tracking`
-
-### AI / LLM / agents
-- Architecture: `@ai-agents-architect`
-- RAG pipelines: `@rag-engineer`
-- Prompts: `@prompt-engineer`
-- Multi-agent: `@langgraph` or `@crewai`
-- Observability: `@langfuse`
-- Voice: `@voice-agents`
-
-### Security / pentesting
-- Start here: `@ethical-hacking-methodology` + `@pentest-checklist`
-- Web app testing: `@burp-suite-testing`, `@sql-injection-testing`, `@xss-html-injection`
-- Network/infra: `@aws-penetration-testing`, `@linux-privilege-escalation`
-- Reference: `@top-web-vulnerabilities`
-
-### DevOps / infrastructure / deployment
-- Docker: `@docker-expert`
-- Cloud: `@aws-serverless`, `@gcp-cloud-run`, `@vercel-deployment`
-- Git workflow: `@git-pushing`, `@using-git-worktrees`, `@github-workflow-automation`
-- Scripting: `@linux-shell-scripting`
-
-### Marketing / growth / SEO
-- Copy: `@copywriting`
-- Landing pages: `@page-cro`
-- SEO: `@seo-fundamentals` + `@seo-audit`
-- Email: `@email-sequence`
-- Ads: `@paid-ads`
-- Launch: `@launch-strategy`
-
-### Planning / architecture / strategy
-- Quick plan: `@concise-planning`
-- Full plan: `@plan-writing` → `@executing-plans`
-- Architecture: `@software-architecture` or `@senior-architect`
-- Product strategy: `@product-manager-toolkit`
-
-### Creative / design / visuals
-- UI: `@frontend-design`
-- Data viz: `@claude-d3js-skill`
-- Generative art: `@algorithmic-art`
-- Presentations: `@pptx-official`
-
-### Fully autonomous / parallel execution
-- Full startup mode: `@loki-mode`
-- Independent parallel tasks: `@dispatching-parallel-agents`
-- Plan then execute: `@subagent-driven-development`
-
-### Document creation
-- Word doc: `@docx-official`
-- PDF: `@pdf-official`
-- Spreadsheet: `@xlsx-official`
-- Presentation: `@pptx-official`
+### SEO, Marketing, Legal, and Specialty (`_archived/`)
+- SEO & copy: `_archived/copywriting`, `_archived/page-cro`, `_archived/seo-fundamentals`, `_archived/seo-content-planner`, `_archived/seo-meta-optimizer`, `_archived/seo-authority-builder`, `_archived/seo-cannibalization-detector`, `_archived/seo-snippet-hunter`, `_archived/seo-structure-architect`, `_archived/keyword-extractor`, `_archived/avoid-ai-writing`, `_archived/brand-email-voice`
+- Legal & M&A: `_archived/delaware-corporate-law`, `_archived/deal-mechanics-math`, `_archived/legal-advisor`, `_archived/legal-ai-training`, `_archived/legal-irac-grader`, `_archived/legaltech-ecosystem`
+- Minecraft / Education / Photo Export: `_archived/minecraft-bedrock-addon-dev`, `_archived/minecraft-bedrock-server-admin`, `_archived/minecraft-bot-qa`, `_archived/worksheet-to-interactive`, `_archived/takeout-social-export`
 
 ---
 
 ## Constraints
 
 - Never recommend more than 1 primary skill and 2 secondary skills at a time.
-- Always include the exact `@invoke` syntax so users can copy-paste it.
-- If the user's goal spans multiple categories, pick the most upstream skill
-  (e.g. `@brainstorming` before `@senior-fullstack`).
-- Do not overwhelm the user with the full skill list. Recommend only what is
-  relevant to their specific answers.
-- If the user is totally lost, default to `@brainstorming` for open-ended
-  goals, or `@app-builder` for anything involving building something.
+- Check `CATALOG.md` or `k3-mrl-memory.mrl_search_skills` rather than guessing skill names.
+- Always include the exact `@skill-name` (for Active skills) or `read_file skills/<name>/SKILL.md` path (for On-Demand Library skills).
+- If the user's goal spans multiple categories, pick the most upstream skill (e.g. `@brainstorming` before `@plan-writing`).
+- Do not overwhelm the user with the full skill list; recommend only what matches their answers.
 - After recommending, always offer to write a ready-made prompt for them.
 
 ---
 
 ## Limitations
 
-- Only recommends skills from the installed library. If a skill is not
-  installed, the recommendation may not work.
-- Routing is based on natural language matching. Highly ambiguous goals
-  may require follow-up clarification.
-- Does not execute the recommended skill — it only recommends it. The user
-  must invoke the skill themselves.
-- The routing reference covers the most common skills but does not include
-  every skill in the library.
+- Active skills load automatically when named (`@skill-name`), while `_archived/` library skills require opening via `read_file`.
+- Recommends skills rather than automatically executing them without user confirmation.

@@ -65,7 +65,7 @@ description: >
 | 100 docs × 2K tokens | 200K | $0.04 |
 | 1,000 docs × 4K tokens | 4M | $0.80 |
 | K3 MRL index (6,296 chunks) | ~12M | $2.40 |
-| Proto_book full rebuild | ~20M | $4.00 |
+| Full corpus rebuild | ~20M | $4.00 |
 
 ---
 
@@ -338,13 +338,13 @@ Vectors from different models are **NOT compatible**. You cannot compare:
 - [ ] Update `forge-embeddings.js`: use `gemini-embedding-2` model name
 - [ ] Add task prefixes to all embedding calls
 - [ ] Re-embed entire MRL index (~6,296 chunks, ~2 min, ~$2.40)
-- [ ] Re-embed Proto_book extraction summaries (~236 chunks, ~$0.10)
+- [ ] Re-embed archive extraction summaries (~236 chunks, ~$0.10)
 - [ ] Recalibrate similarity thresholds in narrative search
 - [ ] Update AGENTS.md §300 MRL section with new model name
 
 ---
 
-## 8. K3 Integration — Proto_book Narrative Memory
+## 8. Integration Example — Narrative Memory
 
 ### Indexing Scene Beats
 ```python

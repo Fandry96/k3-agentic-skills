@@ -1,6 +1,6 @@
 ---
 name: adk-python
-description: "Google Agent Development Kit (ADK) for Python — verified API patterns for building production-grade multi-agent systems. Covers Workflow graphs (ADK 2.0 Beta), LlmAgent, SequentialAgent, LoopAgent, CustomAgent (BaseAgent), MCP integration via McpToolset, FunctionTool, ToolContext state, session management, context compaction, callbacks (before/after agent/model/tool), human input via RequestInput, and the App wrapper. Use when: ADK agent, workflow graph, multi-agent, MCP toolset, HITL, context compaction, session state, agent pipeline."
+description: "Builds Python ADK 2.0 multi-agent pipelines, workflow graphs, and McpToolset agents. Use for google.adk/ToolContext; not raw Gemini SDK."
 risk: low
 source: "adk.dev official docs (verified May 2026)"
 date_added: "2026-05-11"
@@ -53,7 +53,7 @@ from google.adk.models import Gemini
 
 ```python
 root_agent = LlmAgent(
-    model='gemini-flash-latest',
+    model='gemini-3.8-flash',
     name='my_agent',
     instruction='Help the user with their task.',
     tools=[my_function_tool, my_mcp_toolset],
@@ -201,7 +201,7 @@ def get_weather(city: str) -> dict:
     return {"city": city, "temp": "72°F"}
 
 agent = LlmAgent(
-    model='gemini-flash-latest',
+    model='gemini-3.8-flash',
     name='weather_agent',
     tools=[get_weather],  # ADK wraps it automatically
 )
@@ -231,7 +231,7 @@ from google.adk.tools.mcp_tool.mcp_session_manager import StdioConnectionParams
 from mcp import StdioServerParameters
 
 agent = LlmAgent(
-    model='gemini-flash-latest',
+    model='gemini-3.8-flash',
     name='mcp_agent',
     tools=[
         McpToolset(
@@ -323,7 +323,7 @@ app = App(
         compaction_interval=3,  # Compress every 3 invocations
         overlap_size=1,         # Keep 1 event overlap for continuity
         summarizer=LlmEventSummarizer(
-            llm=Gemini(model="gemini-flash-latest")
+            llm=Gemini(model="gemini-3.8-flash")
         ),
     ),
 )
@@ -352,7 +352,7 @@ def policy_guard(tool, args, tool_context):
     return None  # Proceed normally
 
 agent = LlmAgent(
-    model='gemini-flash-latest',
+    model='gemini-3.8-flash',
     name='guarded_agent',
     before_tool_callback=policy_guard,
     after_tool_callback=my_after_tool_fn,
@@ -443,7 +443,87 @@ adk web                  # Launch debug web UI
 adk web --no-reload      # Windows fix for subprocess transport error
 adk run <agent_dir>      # Run agent from command line
 adk api_server           # Start API server for Cloud Run deployment
+
+# google-agents-cli Setup
+# ⚠️ WARNING: 'uvx google-agents-cli setup' executes in a transient/isolated 
+# temp folder and fails to link required local workspace dependencies (zod, @opencode-ai/plugin).
+# Always use the localized project installer to maintain lock/dependency integrity:
+uv pip install google-adk && npx google-agents-cli setup
 ```
+
+## Orchestration & Framework Constraints
+
+When scaffolding, configuring, or maintaining multi-agent execution workflows under ADK 2.0:
+
+1. **Strict Input Schema Validation:**
+   - All tools mapped into the agent registry must include functional input schemas using Pydantic (Python) or Zod v4+ (TypeScript).
+   - Loose dynamically-typed inputs, type assertions (`as any`), or compiler-suppression annotations (`@ts-ignore`) are strictly prohibited.
+
+2. **Safety & Authorization Gates:**
+   - Any sensitive tools executing filesystem mutations, external network requests, or credential writes must have the `needsApproval` configuration flag set to `true` (enforcing serialization and human-in-the-loop permission prompts).
+   - Production-level deployments remain strictly blocked until a cryptographic human authorization signature is validated.
+
+3. **Antigravity Schema Parser Translation:**
+   - If the agent encounters tool schema mismatches during API migrations, it must strip out unsupported schema parameters (such as `const`, `$ref`, or `$defs`) and translate them into standard formats compatible with the Antigravity schema parser.
+
+## Gemini 3.8 Flash Integration (K3 Primitives)
+
+The `antigravity.flash38_primitives` module provides production utilities for 3.8 Flash agent loops:
+
+### Config Sanitizer
+
+```python
+from antigravity.flash38_primitives import FlashConfig, ThinkingLevel
+
+# Blocks banned params (temperature, top_p, presence_penalty, etc.)
+# Blocks thinking_level='minimal' (unsupported on 3.8 Flash)
+config = FlashConfig(thinking_level=ThinkingLevel.MEDIUM)
+```
+
+### Structured `update()` Tool
+
+Gemini 3.8 Flash prohibits free-text reasoning between tool calls. Register the `update()` tool:
+
+```python
+from antigravity.flash38_primitives import get_update_tool_declaration, ToolDispatcher
+
+# In ADK, wire via before_tool_callback to intercept update() calls
+def handle_update_in_adk(tool, args, tool_context):
+    """Intercept update() calls for telemetry."""
+    if tool.name == "update":
+        tool_context.state["last_plan"] = args.get("plan", "")
+        tool_context.state["last_step"] = args.get("next_step", "")
+        return {"status": "acknowledged"}  # Skip actual execution
+    return None  # Proceed normally for other tools
+
+agent = LlmAgent(
+    model='gemini-3.8-flash',
+    name='my_agent',
+    tools=[get_update_tool_declaration(), my_other_tools],
+    before_tool_callback=handle_update_in_adk,
+)
+```
+
+### FunctionCall.id Contract
+
+Gemini 3.8 Flash assigns unique `id` to every `FunctionCall`. ADK's built-in tool dispatch handles this automatically. If building custom tool bridges, ensure `FunctionResponse.id` matches `FunctionCall.id`:
+
+```python
+# ADK handles this internally, but for custom BaseAgent implementations:
+response_part = types.Part.from_function_response(
+    id=function_call.id,    # MUST match
+    name=function_call.name,
+    response={"result": result}
+)
+```
+
+### Banned Parameters
+
+`gemini-3.8-flash` rejects these with HTTP 400 (the SDK does NOT strip them):
+- `temperature`, `top_p`, `top_k` — Removed
+- `presence_penalty`, `frequency_penalty`, `candidate_count` — Banned
+- `thinking_level: "minimal"` — Unsupported
+- `thinking_level` + `thinking_budget` — Mutually exclusive
 
 ## Related Skills
 

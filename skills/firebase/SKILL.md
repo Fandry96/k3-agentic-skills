@@ -1,6 +1,6 @@
 ---
 name: firebase
-description: "Firebase full-stack backend: App Hosting for Next.js SSR on Cloud Run, Auth SSR with HttpOnly cookies and proxy.ts, image optimization via Extensions, Firestore/Data Connect, billing protection. Use when: Firebase project, auth, hosting, functions, storage, security rules, App Hosting, Next.js 16 SSR."
+description: "Configures Firebase App Hosting for Next.js SSR, HttpOnly auth proxy.ts cookies, Firestore, and security rules."
 risk: medium
 source: "K3 Research Synthesis (March 2026) + vibeship-spawner-skills (Apache 2.0)"
 date_added: "2026-02-27"
@@ -315,7 +315,7 @@ Always set a hard budget cap in GCP Console before going to production. DDoS wit
 ## Related Skills
 
 - `firebase-data-connect` — PostgreSQL 17 via GraphQL for relational data
-- `nextjs-app-router-patterns` — PPR, Cache Components, View Transitions
+- `nextjs-best-practices` — App Router, Server Components, PPR, Caching, and Route Handlers
 - `gcp-cloud-run` — Underlying runtime for App Hosting
 - `frontend-design` — UI patterns for portal and listings
 

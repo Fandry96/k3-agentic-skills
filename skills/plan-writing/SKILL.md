@@ -1,6 +1,6 @@
 ---
 name: plan-writing
-description: "Structured task planning with clear breakdowns, dependencies, and verification criteria. Use when implementing features, refactoring, or any multi-step work."
+description: "Decomposes features and refactors into atomic {task-name}.md plans with blast-radius callers, verification commands, and Expand-Contract."
 risk: unknown
 source: community
 date_added: "2026-02-27"
@@ -112,11 +112,16 @@ This skill provides a framework for breaking down work into clear, actionable ta
 
 ## Plan Structure (Flexible, Not Fixed!)
 
-```
+```markdown
 # [Task Name]
 
 ## Goal
 One sentence: What are we building/fixing?
+
+### Blast Radius & Downstream Callers (Mandatory for >= 2 files or god nodes)
+| Modified File / Symbol | In-Degree | Key Downstream Callers | Verification Command |
+| :--- | :--- | :--- | :--- |
+| `path/to/modified_file.py` | 4 | `caller1.py`, `caller2.py` | `pytest tests/test_caller1.py` |
 
 ## Tasks
 - [ ] Task 1: [Specific action] → Verify: [How to check]
@@ -125,14 +130,26 @@ One sentence: What are we building/fixing?
 
 ## Done When
 - [ ] [Main success criteria]
-```
-
-> **That's it.** No phases, no sub-sections unless truly needed.
-> Keep it minimal. Add complexity only when required.
 
 ## Notes
 [Any important considerations]
 ```
+
+### Mandatory Section: Blast Radius & Downstream Callers
+
+For any **multi-file plan (>= 2 files)** or any plan modifying a **high-connectivity file** (present in `graphify-out/god_nodes.json` with `in_degree >= 3`), plans MUST include a `### Blast Radius & Downstream Callers` table:
+
+### Blast Radius & Downstream Callers
+
+| Modified File / Symbol | In-Degree | Key Downstream Callers | Verification Command |
+| :--- | :--- | :--- | :--- |
+| `path/to/modified_file.py` | 4 | `caller1.py`, `caller2.py` | `pytest tests/test_caller1.py` |
+
+**Trigger Conditions**:
+- Plan touches $\ge 2$ files (multi-file plan), OR
+- Plan touches any high-connectivity module present in `graphify-out/god_nodes.json` (`in_degree >= 3`).
+- **Data Source**: Populate `In-Degree` and `Key Downstream Callers` using `graphify` (`god_nodes`, `get_neighbors`, `query_graph`) or `graphify-out/god_nodes.json`.
+- **Verification Seam**: Every downstream caller listed MUST specify an explicit `Verification Command` (e.g., test command, targeted unit test, or lint check) to ensure no regressions occur across dependent modules.
 
 ---
 
@@ -152,3 +169,43 @@ One sentence: What are we building/fixing?
 - Adding a feature
 - Fixing a bug (if complex)
 - Refactoring multiple files
+
+---
+
+## Wide Refactors: The Expand-Contract Migration Protocol
+
+While standard feature development favors vertical tracer-bullet slices, **wide refactors** are the critical exception.
+
+A wide refactor is a mechanical change with a vast blast radius (renaming a ubiquitous database column, modifying a core type signature, changing a foundational API contract) where a single edit breaks dozens or hundreds of call sites across the entire codebase. A vertical slice cannot land cleanly because intermediate states break compilation and CI.
+
+---
+
+### The Three-Phase Sequence
+
+```
+Phase 1: EXPAND              Phase 2: MIGRATE (Batches)          Phase 3: CONTRACT
+┌──────────────────────┐     ┌────────────────────────────┐     ┌──────────────────────┐
+│ Add new interface    │ ──► │ Migrate callers batch-by-  │ ──► │ Delete old interface │
+│ beside old interface │     │ batch (per module/package) │     │ once 0 callers remain│
+│ (CI stays 100% green)│     │ (CI stays green per batch) │     │ (Clean final state)  │
+└──────────────────────┘     └────────────────────────────┘     └──────────────────────┘
+```
+
+#### 1. Expand Phase (Zero Breakage)
+- Introduce the new signature, column, or type **alongside** the existing one.
+- Maintain a temporary translation or forwarding adapter.
+- Zero existing callers are modified in this phase.
+- **Verification**: CI passes with 100% green tests; new interface is proven with isolated tests.
+
+#### 2. Migrate Phase (Partitioned Batches)
+- Migrate callers in batches partitioned by directory, package, or subsystem.
+- Each batch is a discrete, verifiable task:
+  - Migrate Module A callers → Verify tests pass.
+  - Migrate Module B callers → Verify tests pass.
+- The build remains continuously green after every batch because the legacy interface still exists.
+
+#### 3. Contract Phase (Deprecation & Removal)
+- Gated until all caller batches are verified complete (0 references to legacy interface).
+- Delete the legacy interface, deprecated adapter, or old database column.
+- **Verification**: Full static analysis, compilation, and test suite confirm zero legacy remnants.
+

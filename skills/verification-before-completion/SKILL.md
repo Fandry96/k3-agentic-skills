@@ -1,6 +1,6 @@
 ---
 name: verification-before-completion
-description: "Use when about to claim work is complete, fixed, or passing, before committing or creating PRs - requires running verification commands and confirming output before making any success claims; evide..."
+description: "Runs fresh build, test, and lint gates and inspects exit codes and anti-tautology seams before claiming completion."
 risk: unknown
 source: community
 date_added: "2026-02-27"
@@ -143,3 +143,42 @@ This is non-negotiable.
 
 ## When to Use
 This skill is applicable to execute the workflow or actions described in the overview.
+
+---
+
+## Test Integrity: Pre-Agreed Seams & Anti-Tautology Verification Gate
+
+Running a test suite only proves correctness if the tests themselves possess integrity. Before claiming verification, test assertions must pass two architectural gates:
+
+---
+
+### 1. Pre-Agreed Test Seams
+
+A **seam** is a public boundary where system behavior can be observed without reaching into internal state or private methods.
+
+- **Mandate**: Tests must execute at pre-agreed public seams (API endpoints, public class methods, CLI commands).
+- **Prohibition**: Never test internal private methods, mock internal collaborator functions, or assert on execution order. Tests coupled to implementation break during refactoring even when behavior is unchanged.
+- **Check**: *"Does this test verify observable caller behavior through the public interface, and will it survive an internal rewrite?"*
+
+---
+
+### 2. Anti-Tautological Test Detection Heuristic
+
+A test is **tautological** when its assertion recomputes the expected value using the same logic or formula as the code under test. Tautological tests pass by construction and can never catch bugs.
+
+#### Tautology vs. Ground Truth Patterns
+
+| Pattern | Tautological Anti-Pattern (REJECT) | Ground Truth Verification (ACCEPT) |
+|---|---|---|
+| **Arithmetic / Formula** | `expect(add(a, b)).toBe(a + b)` | `expect(add(2, 3)).toBe(5)` |
+| **Data Transformation** | `expect(parse(str)).toEqual(myHelper(str))` | `expect(parse("raw")).toEqual({ valid: true })` |
+| **Array Aggregation** | `expect(total(items)).toBe(items.reduce(...))` | `expect(total([{price:10},{price:5}])).toBe(15)` |
+| **Snapshot Generation** | Snapshot generated from unverified output | Snapshot manually verified against external spec |
+| **Database Query** | Asserting mock DB was called with query string | Asserting created entity is retrievable via public API |
+
+#### Ground Truth Mandate:
+Expected values must come from an **independent source of truth**:
+1. Hardcoded literal constants from worked examples.
+2. Verbatim values from the project specification or RFC.
+3. Independently computed golden reference fixtures.
+

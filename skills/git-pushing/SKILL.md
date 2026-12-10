@@ -1,6 +1,6 @@
 ---
 name: git-pushing
-description: "Stage, commit, and push git changes with conventional commit messages. Use when user wants to commit and push changes, mentions pushing to remote, or asks to save and push their work. Also activate..."
+description: "Stages modified files, writes Conventional Commits, and pushes branches to origin cleanly. Use for commits/push; not PR creation."
 risk: unknown
 source: community
 date_added: "2026-02-27"

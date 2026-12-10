@@ -1,6 +1,6 @@
 ---
 name: code-reviewer
-description: "Elite code review expert specializing in modern AI-powered code"
+description: "Runs 2-axis PR reviews checking Fowler code smells/standards and spec compliance. Use for maintainability reviews; not diff bug scans or deslop."
 risk: unknown
 source: community
 date_added: "2026-02-27"
@@ -173,3 +173,73 @@ Master code reviewer focused on ensuring code quality, security, performance, an
 - "Analyze this caching strategy for race conditions and data consistency"
 - "Review this CI/CD pipeline for security and deployment best practices"
 - "Assess this error handling implementation for observability and debugging"
+
+---
+
+## Advanced Mode: 2-Axis Orthogonal Review (Standards vs Spec)
+
+When reviewing a branch, PR, or diff between `HEAD` and a fixed merge-base, run a **two-axis orthogonal review**. The two axes evaluate fundamentally distinct concerns and must never be merged or cross-ranked.
+
+### Core Philosophy: Why Two Axes
+
+A change can pass one axis and completely fail the other:
+- **Standards Pass, Spec Fail**: Code that follows every style guide and smell heuristic, but implements the wrong feature or misses requirements.
+- **Spec Pass, Standards Fail**: Code that fulfills the exact user requirement, but introduces technical debt, code smells, or breaks repo conventions.
+
+Reporting them separately ensures neither axis masks the other.
+
+---
+
+### Axis 1: Standards Review & 12 Fowler Code Smells Baseline
+
+The Standards axis audits adherence to documented repo conventions (e.g. `CODING_STANDARDS.md`, `AGENTS.md`). In addition, the reviewer applies the **12 Fowler Code Smells Baseline** (*Refactoring*, Ch. 3):
+
+| Smell | What It Is | How to Fix |
+|---|---|---|
+| **Mysterious Name** | Function, variable, or type whose name obscures its intent. | Rename to reveal purpose; if no honest name fits, redesign. |
+| **Duplicated Code** | Same logic structure appears in multiple files or hunks. | Extract shared function/module; call from both sites. |
+| **Feature Envy** | Function reaches into another object's fields more than its own. | Move method onto the data structure it envies. |
+| **Data Clumps** | Same 3+ parameters or fields travel together across functions. | Bundle into a dedicated domain type or dataclass. |
+| **Primitive Obsession** | Raw strings/ints used for domain concepts (IDs, currencies). | Wrap in branded types or small domain value objects. |
+| **Repeated Switches** | Identical `switch`/`if-elif` cascades on type recur across code. | Replace with polymorphism or a shared dispatch map. |
+| **Shotgun Surgery** | Single logical change requires scattered edits across many files. | Consolidate related logic into a single cohesive module. |
+| **Divergent Change** | One file/class is edited for multiple unrelated responsibilities. | Split module so each has a single reason to change (SRP). |
+| **Speculative Generality** | Unused hooks, abstract base classes, or premature config flags. | Delete speculative code; inline back to simplest form. |
+| **Message Chains** | Long `a.b().c().d()` navigation coupling caller to object graph. | Hide navigation behind a single method on the root object. |
+| **Middle Man** | Class or function that does little besides delegating onward. | Remove the intermediary and call the target directly. |
+| **Refused Bequest** | Subclass ignores or overrides most of what it inherits. | Replace inheritance with composition. |
+
+*Rule*: Documented repo standards always override baseline smells. Baseline smells are judgement calls, not hard tooling errors.
+
+---
+
+### Axis 2: Specification Review
+
+The Spec axis audits fidelity against the originating requirement (issue, spec document, or prompt):
+1. **Missing / Partial Requirements**: Items explicitly requested that are absent or only half-implemented.
+2. **Scope Creep**: Unrequested behaviors, extra features, or speculative additions not in the spec.
+3. **Defective Implementation**: Logic that attempts to implement a requirement but does so incorrectly.
+
+---
+
+### Parallel Subagent Isolation Protocol
+
+To guarantee orthogonality, run the two reviews in **parallel subagents** in isolated contexts:
+1. **Standards Subagent**: Given git diff + commit log + repo standards + 12 smells baseline. Prompted: *"Audit diff against documented standards and code smells. Distinguish hard breaches from judgement calls. Max 400 words."*
+2. **Spec Subagent**: Given git diff + commit log + original spec text. Prompted: *"Audit diff against spec requirements. Report missing requirements, scope creep, and defective logic. Quote spec lines. Max 400 words."*
+
+### Aggregation Protocol
+Output the results side-by-side:
+```markdown
+## Standards Review
+[Standards subagent report verbatim]
+
+## Spec Review
+[Spec subagent report verbatim]
+
+## Summary
+- Standards: N findings (Worst: [Finding])
+- Spec: N findings (Worst: [Finding])
+```
+**Strict Prohibition**: Never rerank or declare an overall "winner" between axes.
+

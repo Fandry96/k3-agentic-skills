@@ -1,6 +1,6 @@
 ---
 name: mcp-builder
-description: "Guide for creating high-quality MCP (Model Context Protocol) servers that enable LLMs to interact with external services through well-designed tools. Use when building MCP servers to integrate exte..."
+description: "Builds and evaluates FastMCP Python and TypeScript MCP servers with structured tool schemas and pagination."
 risk: unknown
 source: community
 date_added: "2026-02-27"
@@ -92,6 +92,16 @@ Create shared utilities:
 - Error handling helpers
 - Response formatting (JSON/Markdown)
 - Pagination support
+
+##### FastMCP Server Initialization Guard (Pydantic 2.x)
+When writing Python MCP servers using `mcp.server.fastmcp.FastMCP`, always set `version` on the underlying low-level server instance to prevent client handshake crashes:
+```python
+from mcp.server.fastmcp import FastMCP
+
+mcp = FastMCP("my-server")
+# CRITICAL: Prevents Pydantic 2.x ValidationError (server_version cannot be None)
+mcp._mcp_server.version = "1.0.0"
+```
 
 #### 2.3 Implement Tools
 

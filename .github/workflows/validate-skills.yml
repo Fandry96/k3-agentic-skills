@@ -1,0 +1,43 @@
+name: Validate Skills & MRL Indexer
+
+on:
+  push:
+    branches: [master, main]
+  pull_request:
+
+jobs:
+  validate:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python 3.12
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Install Python test dependencies
+        run: python -m pip install --upgrade pip && pip install numpy pyyaml
+
+      - name: Strict skill validation (size caps & frontmatter)
+        run: python skills/writing-skills/scripts/validate_skill.py --strict skills
+
+      - name: Compile-check mrl-indexer
+        run: python -m compileall -q mrl-indexer
+
+      - name: Run offline mrl-indexer unit tests
+        run: python mrl-indexer/test_mrl_indexer.py
+
+      - name: Verify no tracked binary or model artifacts
+        run: |
+          python -c "
+          import subprocess, sys
+          bad_ext = ('.exe', '.dll', '.pkl', '.gguf', '.bin')
+          files = subprocess.check_output(['git', 'ls-files'], text=True).splitlines()
+          bad = [f for f in files if f.lower().endswith(bad_ext)]
+          if bad:
+              print('Forbidden tracked binary files:', bad)
+              sys.exit(1)
+          print(f'Clean: {len(files)} tracked files, 0 binary artifacts')
+          "
